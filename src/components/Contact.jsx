@@ -54,47 +54,48 @@ export default function Contact() {
     }));
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setStatus({ submitting: true, success: false, error: null });
+const handleSubmit = async (e) => {
+  e.preventDefault();
+  setStatus({ submitting: true, success: false, error: null });
 
-    try {
-      const response = await fetch('/api/contact', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(formData),
+  try {
+    const response = await fetch('https://api.web3forms.com/submit', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({
+        access_key: '78a5e1d5-cce6-4d60-9852-cc172952ff26', // <-- PASTE KEY HERE
+        name: formData.name,
+        email: formData.email,
+        subject: formData.subject,
+        message: formData.message
+      }),
+    });
+
+    const data = await response.json();
+
+    if (response.ok && data.success) {
+      setStatus({ submitting: false, success: true, error: null });
+      setFormData({ name: '', email: '', subject: '', message: '' });
+      
+      confetti({
+        particleCount: 100,
+        spread: 70,
+        origin: { y: 0.6 }
       });
-
-      let data;
-      try {
-        data = await response.json();
-      } catch {
-        throw new Error('The server returned an invalid response.');
-      }
-
-      if (response.ok && data.success) {
-        setStatus({ submitting: false, success: true, error: null });
-        setFormData({ name: '', email: '', subject: '', message: '' });
-        
-        confetti({
-          particleCount: 100,
-          spread: 70,
-          origin: { y: 0.6 }
-        });
-      } else {
-        throw new Error(data.message || 'Failed to send message. Please try again.');
-      }
-    } catch (err) {
-      console.warn('Backend contact submission fallback:', err.message);
-      setStatus({ 
-        submitting: false, 
-        success: false, 
-        error: 'Backend service unavailable. Please send an email directly using the button below.' 
-      });
+    } else {
+      throw new Error(data.message || 'Failed to send message.');
     }
-  };
+  } catch (err) {
+    setStatus({ 
+      submitting: false, 
+      success: false, 
+      error: 'Failed to send message. Please try again later.' 
+    });
+  }
+};
 
   const fallbackMailtoHref = `mailto:${contact.email}?subject=${encodeURIComponent(formData.subject || 'Portfolio Inquiry')}&body=${encodeURIComponent(`Name: ${formData.name}\nEmail: ${formData.email}\n\nMessage:\n${formData.message}`)}`;
 
