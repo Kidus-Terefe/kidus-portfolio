@@ -139,8 +139,9 @@ if (fs.existsSync(distPath)) {
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`🚀 Portfolio API server running on http://localhost:${PORT}`);
-  console.log(`📡 Health endpoint: http://localhost:${PORT}/api/health`);
-  console.log(`📬 Messages endpoint: http://localhost:${PORT}/api/contact/messages`);
-});
+// app.listen(PORT, () => {
+//   console.log(`🚀 Portfolio API server running on http://localhost:${PORT}`);
+//   console.log(`📡 Health endpoint: http://localhost:${PORT}/api/health`);
+//   console.log(`📬 Messages endpoint: http://localhost:${PORT}/api/contact/messages`);
+// });
+module.exports = app;
