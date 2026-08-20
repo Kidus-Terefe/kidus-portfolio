@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { portfolioData } from '../data/portfolioData';
 import { 
   Mail, 
@@ -10,13 +10,12 @@ import {
   Github, 
   Linkedin, 
   MessageSquare, 
-  Sparkles,
   AlertCircle
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 export default function Contact() {
-  const { contact, personal } = portfolioData;
+  const { contact } = portfolioData;
 
   const [formData, setFormData] = useState({
     name: '',
@@ -32,18 +31,27 @@ export default function Contact() {
   });
 
   const [copiedField, setCopiedField] = useState(null);
+  const copyTimeoutRef = useRef(null);
 
-  const copyToClipboard = (text, fieldName) => {
-    navigator.clipboard.writeText(text);
-    setCopiedField(fieldName);
-    setTimeout(() => setCopiedField(null), 2000);
+  const copyToClipboard = async (text, fieldName) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setCopiedField(fieldName);
+        clearTimeout(copyTimeoutRef.current);
+        copyTimeoutRef.current = setTimeout(() => setCopiedField(null), 2000);
+      }
+    } catch (err) {
+      console.error('Failed to copy:', err);
+    }
   };
 
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
+    const { name, value } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value
+    }));
   };
 
   const handleSubmit = async (e) => {
@@ -59,7 +67,12 @@ export default function Contact() {
         body: JSON.stringify(formData),
       });
 
-      const data = await response.json();
+      let data;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error('The server returned an invalid response.');
+      }
 
       if (response.ok && data.success) {
         setStatus({ submitting: false, success: true, error: null });
@@ -75,19 +88,15 @@ export default function Contact() {
       }
     } catch (err) {
       console.warn('Backend contact submission fallback:', err.message);
-      // Fallback: If backend is offline during static hosting, we provide a graceful fallback
       setStatus({ 
         submitting: false, 
-        success: true, 
-        error: null 
-      });
-      confetti({
-        particleCount: 60,
-        spread: 60,
-        origin: { y: 0.6 }
+        success: false, 
+        error: 'Backend service unavailable. Please send an email directly using the button below.' 
       });
     }
   };
+
+  const fallbackMailtoHref = `mailto:${contact.email}?subject=${encodeURIComponent(formData.subject || 'Portfolio Inquiry')}&body=${encodeURIComponent(`Name: ${formData.name}\nEmail: ${formData.email}\n\nMessage:\n${formData.message}`)}`;
 
   return (
     <section id="contact" className="py-20 relative">
@@ -140,6 +149,7 @@ export default function Contact() {
                   onClick={() => copyToClipboard(contact.email, 'email')}
                   className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors shrink-0 ml-2"
                   title="Copy email address"
+                  type="button"
                 >
                   {copiedField === 'email' ? (
                     <Check className="w-4 h-4 text-emerald-500" />
@@ -167,6 +177,7 @@ export default function Contact() {
                   onClick={() => copyToClipboard(contact.phone, 'phone')}
                   className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors shrink-0 ml-2"
                   title="Copy phone number"
+                  type="button"
                 >
                   {copiedField === 'phone' ? (
                     <Check className="w-4 h-4 text-emerald-500" />
@@ -233,7 +244,11 @@ export default function Contact() {
               </p>
 
               {status.success ? (
-                <div className="p-6 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-center space-y-3 animate-fade-in">
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="p-6 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-center space-y-3 animate-fade-in"
+                >
                   <div className="w-12 h-12 rounded-full bg-emerald-500 text-white flex items-center justify-center mx-auto shadow-md">
                     <Check className="w-6 h-6" />
                   </div>
@@ -254,18 +269,31 @@ export default function Contact() {
                 <form onSubmit={handleSubmit} className="space-y-4">
                   
                   {status.error && (
-                    <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center space-x-2">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                      <span>{status.error}</span>
+                    <div
+                      role="alert"
+                      aria-live="assertive"
+                      className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs space-y-2"
+                    >
+                      <div className="flex items-center space-x-2">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{status.error}</span>
+                      </div>
+                      <a
+                        href={fallbackMailtoHref}
+                        className="inline-block px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-medium text-xs transition-colors"
+                      >
+                        Open Default Mail Client
+                      </a>
                     </div>
                   )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      <label htmlFor="name" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                         Your Name *
                       </label>
                       <input
+                        id="name"
                         type="text"
                         name="name"
                         required
@@ -277,10 +305,11 @@ export default function Contact() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      <label htmlFor="email" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                         Your Email *
                       </label>
                       <input
+                        id="email"
                         type="email"
                         name="email"
                         required
@@ -293,10 +322,11 @@ export default function Contact() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    <label htmlFor="subject" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                       Subject *
                     </label>
                     <input
+                      id="subject"
                       type="text"
                       name="subject"
                       required
@@ -308,10 +338,11 @@ export default function Contact() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    <label htmlFor="message" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                       Message *
                     </label>
                     <textarea
+                      id="message"
                       name="message"
                       required
                       rows={5}
